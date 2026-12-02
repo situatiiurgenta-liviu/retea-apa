@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b5cab">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Trasare rețea apă</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<style>
+/* VOICE: unealtă de teren, clară, lizibilă în soare
+   IDEA: carnetul topografului de rețele: hartă + butoane mari
+   PICTURE: harta pe tot ecranul, poziția GPS și rețeaua trasată
+   COLOUR and TYPE: alb, albastru apă, culori pe tipuri de elemente; Atkinson Hyperlegible
+   LAYOUT: bară GPS sus, hartă, panou de comenzi jos, foi glisante pentru formulare */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#12161c);--ink:light-dark(#0f1720,#e8eef5);--mute:light-dark(#5b6675,#9aa7b6);--line:light-dark(#dde3ea,#2a323d);--acc:#0b5cab;--acc2:light-dark(#e9f1fb,#182d47);--ok:#1a9e55;--warn:#e08a00;--bad:#d62828}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.4 'Atkinson Hyperlegible',system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+#bar{display:flex;align-items:center;gap:10px;padding:8px 12px;padding-top:max(8px,env(safe-area-inset-top));border-bottom:1px solid var(--line);z-index:1000;background:var(--bg)}
+#bar div{flex:1;display:flex;flex-direction:column}
+#bar small{color:var(--mute);font-size:13px}
+#dot{width:14px;height:14px;border-radius:50%;background:var(--mute);flex:none}
+#map{flex:1}
+#panel{padding:10px 12px;padding-bottom:max(10px,env(safe-area-inset-bottom));border-top:1px solid var(--line);z-index:1000;background:var(--bg)}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px}
+.row+.row{margin-top:8px}
+button{font:inherit;font-weight:700;min-height:48px;border-radius:10px;border:1px solid var(--line);background:var(--acc2);color:var(--ink);padding:8px 12px;cursor:pointer}
+button.pri{background:var(--acc);color:#fff;border-color:var(--acc)}
+button.big{min-height:62px;font-size:18px}
+button.danger{color:var(--bad)}
+button:disabled{opacity:.45}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--warn);outline-offset:2px}
+.chip{min-height:40px;border-radius:20px;font-size:14px}
+.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.stat{display:flex;justify-content:space-between;gap:8px;margin-bottom:8px;font-size:15px;color:var(--mute)}
+.stat b{color:var(--ink)}
+#sheet{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:2000;display:flex;align-items:flex-end}
+#sheet[hidden]{display:none}
+.sheet-in{background:var(--bg);width:100%;max-width:640px;margin:0 auto;max-height:86vh;overflow:auto;border-radius:16px 16px 0 0;padding:16px;padding-bottom:max(16px,env(safe-area-inset-bottom))}
+h2{font-size:22px;margin:0 0 8px}
+h3{font-size:17px;margin:16px 0 6px}
+.hint{color:var(--mute);font-size:14px;margin:0 0 12px}
+ol.hint{padding-left:20px}
+label{display:block;margin:0 0 10px;font-size:14px;color:var(--mute)}
+input,select,textarea{display:block;width:100%;margin-top:4px;font:inherit;font-size:16px;min-height:44px;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+label.chk{display:flex;align-items:center;gap:10px;color:var(--ink);font-size:16px}
+label.chk input{width:24px;min-height:24px;margin:0;flex:none}
+.kinds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.kinds button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:14px;min-height:64px}
+.kinds i{width:16px;height:16px;border-radius:50%;display:block;border:2px solid #fff;box-shadow:0 0 0 1px #0004}
+.kinds .sel{outline:3px solid var(--acc);outline-offset:1px}
+.list{list-style:none;padding:0;margin:0 0 12px}
+.list li{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.list li div{flex:1}
+.list small{display:block;color:var(--mute);font-size:13px}
+.list button{min-height:40px;padding:4px 10px;font-size:14px}
+.sw{width:12px;height:12px;border-radius:3px;flex:none}
+.prog{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin:4px 0 6px}
+.prog i{display:block;height:100%;width:0;background:var(--acc)}
+#toast{position:fixed;left:50%;bottom:160px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;z-index:3000;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center}
+#toast.show{opacity:1}
+.leaflet-container{font:inherit}
+@media(prefers-reduced-motion:reduce){#toast{transition:none}}
+</style>
+</head>
+<body>
+<header id="bar">
+  <span id="dot"></span>
+  <div><b id="acc">GPS: aștept poziția…</b><small id="gpsinfo">Permite accesul la locație când ți se cere</small></div>
+  <button id="followBtn" class="chip on" type="button">Urmărește</button>
+</header>
+<div id="map"></div>
+<section id="panel"></section>
+<div id="sheet" hidden><div class="sheet-in" id="sheetBody"></div></div>
+<div id="toast" role="status"></div>
+<input type="file" id="imp" accept=".geojson,.json,application/geo+json,application/json" hidden>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+{
+const KEY='retea-apa-v1';
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const now=()=>new Date().toISOString();
+
+const PIPE_TYPES={'distribuție':'#1f8fff','aducțiune':'#0b3d91','branșament':'#00a896'};
+const KINDS={vana:['Vană','#d62828'],hidrant:['Hidrant','#f77f00'],camin:['Cămin','#5c6773'],bransament:['Branșament','#00a896'],apometru:['Apometru','#7b2cbf'],nod:['Nod / ramificație','#111827'],altul:['Altul','#9aa3ad']};
+const PIPE_F=[['tip','Tip conductă','sel',Object.keys(PIPE_TYPES)],['material','Material','sel',['PEHD','PVC','fontă','fontă ductilă','oțel','azbociment','altul']],['dn','Diametru DN (mm)','num'],['adancime','Adâncime (m)','num'],['an','An punere în operă','num'],['obs','Observații','txt']];
+const NODE_F=[['cod','Cod / număr','str'],['dn','DN (mm)','num'],['adancime','Adâncime (m)','num'],['stare','Stare','sel',['funcțional','defect','necunoscut']],['obs','Observații','txt']];
+
+const S={feats:[],set:{maxAcc:10,autoDist:5,avgSec:5,snap:2,tap:false},last:{},rec:null};
+try{const d=JSON.parse(localStorage.getItem(KEY)||'null');if(d){S.feats=d.feats||[];Object.assign(S.set,d.set||{});S.last=d.last||{};S.rec=d.rec||null}}catch(e){}
+let rec=S.rec?{...S.rec,auto:false}:null,placing=null,fix=null,follow=true,listeners=[];
+const save=()=>{S.rec=rec;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Atenție: nu pot salva pe telefon')}};
+let tt;const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),2800)};
+
+/* geometrie */
+const R=6371008.8,rad=Math.PI/180;
+const dist=(a,b)=>{const dLa=(b[0]-a[0])*rad,dLo=(b[1]-a[1])*rad;const h=Math.sin(dLa/2)**2+Math.cos(a[0]*rad)*Math.cos(b[0]*rad)*Math.sin(dLo/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
+const len=cs=>cs.reduce((s,c,i)=>i?s+dist(cs[i-1],c):0,0);
+const fmtLen=m=>m<1000?m.toFixed(1)+' m':(m/1000).toFixed(2)+' km';
+const snap=c=>{if(!S.set.snap)return{c,s:false};let best=null,bd=S.set.snap;const test=p=>{const d=dist(c,p);if(d<bd){bd=d;best=p}};for(const f of S.feats){if(f.type==='node')test(f.c);else f.c.forEach(test)}return best?{c:best.slice(),s:true}:{c,s:false}};
+
+/* hartă */
+const map=L.map('map',{zoomControl:false}).setView([45.94,24.97],7);
+const osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:21,maxNativeZoom:19,attribution:'© OpenStreetMap'});
+const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:21,maxNativeZoom:19,attribution:'Esri World Imagery'});
+osm.addTo(map);
+L.control.layers({'Hartă':osm,'Satelit':sat},null,{position:'topright'}).addTo(map);
+L.control.zoom({position:'topright'}).addTo(map);
+const featLayer=L.layerGroup().addTo(map);
+const recLine=L.polyline([],{color:'#e08a00',weight:5,dashArray:'8 6'}).addTo(map);
+const accC=L.circle([0,0],{radius:1,weight:1,color:'#0b5cab',fillOpacity:.12,interactive:false});
+const me=L.circleMarker([0,0],{radius:8,color:'#fff',weight:3,fillColor:'#0b5cab',fillOpacity:1,interactive:false});
+map.on('dragstart',()=>setFollow(false));
+
+const render=()=>{featLayer.clearLayers();for(const f of S.feats){let l;if(f.type==='pipe')l=L.polyline(f.c,{color:PIPE_TYPES[f.p.tip]||'#1f8fff',weight:5});else{const k=KINDS[f.k]||KINDS.altul;l=L.circleMarker(f.c,{radius:8,color:'#fff',weight:2,fillColor:k[1],fillOpacity:1})}l.on('click',e=>{if(rec||placing)return;L.DomEvent.stop(e);editForm(f.id)});l.addTo(featLayer)}recLine.setLatLngs(rec?rec.c:[]);save()};
+const zoomTo=f=>{setFollow(false);if(f.type==='pipe')map.fitBounds(L.latLngBounds(f.c),{padding:[40,40]});else map.setView(f.c,19)};
+const fitAll=()=>{const pts=S.feats.flatMap(f=>f.type==='pipe'?f.c:[f.c]);if(pts.length){setFollow(false);map.fitBounds(L.latLngBounds(pts),{padding:[40,40],maxZoom:19})}};
+
+/* GPS */
+const setFollow=v=>{follow=v;$('#followBtn').classList.toggle('on',v);if(v&&fix)map.setView([fix.lat,fix.lng],Math.max(map.getZoom(),18))};
+$('#followBtn').onclick=()=>setFollow(!follow);
+const goodFix=()=>fix&&Date.now()-fix.t<4000&&fix.acc<=S.set.maxAcc?fix:null;
+const status=()=>{if(!fix)return;const age=(Date.now()-fix.t)/1000,ok=fix.acc<=S.set.maxAcc&&age<5;$('#dot').style.background=age>=5?'var(--mute)':fix.acc<=S.set.maxAcc/2?'var(--ok)':ok?'var(--warn)':'var(--bad)';$('#acc').textContent='GPS ±'+fix.acc.toFixed(1)+' m'+(ok?'':age>=5?'':' · precizie slabă');$('#gpsinfo').textContent=fix.lat.toFixed(6)+', '+fix.lng.toFixed(6)+(age>=5?' · semnal vechi ('+Math.round(age)+' s)':'')};
+setInterval(status,1000);
+const onPos=p=>{const c=p.coords;fix={lat:c.latitude,lng:c.longitude,acc:c.accuracy,t:Date.now()};const ll=[fix.lat,fix.lng];if(!map.hasLayer(me)){accC.addTo(map);me.addTo(map);if(follow)map.setView(ll,18)}me.setLatLng(ll);accC.setLatLng(ll).setRadius(fix.acc);if(follow)map.panTo(ll,{animate:false});status();listeners.forEach(fn=>fn(fix));if(rec&&rec.auto)autoAdd()};
+const onErr=e=>{$('#acc').textContent='GPS indisponibil';$('#gpsinfo').textContent=e.code===1?'Accesul la locație e refuzat. Permite-l din setările browserului.':'Nu primesc poziție. Ieși în spațiu deschis.';$('#dot').style.background='var(--bad)'};
+if(!('geolocation' in navigator)||!window.isSecureContext){onErr({code:0});$('#gpsinfo').textContent='Deschide aplicația de la o adresă https:// ca să pot folosi GPS-ul.'}
+else navigator.geolocation.watchPosition(onPos,onErr,{enableHighAccuracy:true,maximumAge:0,timeout:30000});
+
+const average=(sec,onProg)=>new Promise((res,rej)=>{const pts=[],g=goodFix();if(g)pts.push(g);const fn=f=>{if(f.acc<=S.set.maxAcc)pts.push(f)};listeners.push(fn);const t0=Date.now();const iv=setInterval(()=>{const p=sec?Math.min(1,(Date.now()-t0)/(sec*1000)):1;onProg&&onProg(p,pts.length);if(p<1)return;clearInterval(iv);listeners=listeners.filter(x=>x!==fn);if(!pts.length)return rej(new Error('Nicio poziție cu precizie ≤ '+S.set.maxAcc+' m. Așteaptă un semnal mai bun.'));let W=0,la=0,lo=0,ac=0;for(const q of pts){const w=1/(q.acc*q.acc);W+=w;la+=q.lat*w;lo+=q.lng*w;ac+=q.acc}res({c:[la/W,lo/W],acc:ac/pts.length,n:pts.length})},200)});
+
+let wl=null;const keepAwake=async()=>{try{if('wakeLock' in navigator&&!wl){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null})}}catch(e){}};
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&rec)keepAwake()});
+
+/* trasare conductă */
+const addVertex=(c,acc)=>{const s=snap(c),last=rec.c[rec.c.length-1];if(last&&dist(last,s.c)<0.3)return toast('Punct prea aproape de precedentul');rec.c.push(s.c);rec.accs.push(acc);recLine.setLatLngs(rec.c);if(s.s)toast('Lipit de un element existent');if(navigator.vibrate)navigator.vibrate(30);save();panel()};
+const gpsVertex=()=>{const g=goodFix();if(!g)return toast(fix?'Precizie insuficientă (±'+fix.acc.toFixed(0)+' m). Așteaptă sau mărește limita din Setări.':'Încă nu am poziție GPS');addVertex([g.lat,g.lng],g.acc)};
+const autoAdd=()=>{const g=goodFix();if(!g)return;const last=rec.c[rec.c.length-1];if(!last||dist(last,[g.lat,g.lng])>=S.set.autoDist)addVertex([g.lat,g.lng],g.acc)};
+const finishPipe=()=>{const a=rec.accs.filter(x=>x!=null);featForm({id:uid(),type:'pipe',c:rec.c.slice(),p:{...(S.last.pipe||{})},acc:a.length?a.reduce((s,x)=>s+x,0)/a.length:null,t:now()},true,()=>{rec=null;render();panel()})};
+
+map.on('click',e=>{const c=[e.latlng.lat,e.latlng.lng];if(rec&&S.set.tap)addVertex(c,null);else if(placing){const k=placing;placing=null;panel();featForm({id:uid(),type:'node',k,c:snap(c).c,p:{},acc:null,n:0,t:now()},true)}});
+
+/* panou */
+const confirmTap=(b,fn)=>{if(b.dataset.armed)return fn();b.dataset.armed=1;const o=b.textContent;b.textContent='Sigur? Atinge iar';setTimeout(()=>{if(b.isConnected){delete b.dataset.armed;b.textContent=o}},3000)};
+const panel=()=>{const p=$('#panel');
+  if(rec)p.innerHTML=`<div class="stat"><span>Conductă în lucru${S.set.tap?' · atinge harta pentru vârfuri':''}</span><span><b>${rec.c.length}</b> vârfuri · <b>${fmtLen(len(rec.c))}</b></span></div>
+  <div class="row"><button class="pri big" id="bV">+ Vârf din GPS</button><button class="${rec.auto?'on':''}" id="bA">Auto la ${S.set.autoDist} m: ${rec.auto?'pornit':'oprit'}</button></div>
+  <div class="row"><button id="bU" ${rec.c.length?'':'disabled'}>Anulează ultimul</button><button class="pri" id="bF" ${rec.c.length>1?'':'disabled'}>Termină</button><button class="danger" id="bX">Renunță</button></div>`;
+  else if(placing)p.innerHTML=`<div class="stat"><span>Atinge harta unde se află: <b>${KINDS[placing][0]}</b></span></div><div class="row"><button id="bQ">Renunță</button></div>`;
+  else p.innerHTML=`<div class="row"><button class="pri big" id="bP">Conductă nouă</button><button class="pri big" id="bN">Punct nou</button></div>
+  <div class="row"><button id="bL">Listă (${S.feats.length})</button><button id="bE">Export QGIS</button><button id="bS">Setări</button></div>`};
+const ACT={
+  bP:()=>{rec={c:[],accs:[],auto:false};keepAwake();save();panel();setFollow(true)},
+  bV:gpsVertex,
+  bA:()=>{rec.auto=!rec.auto;if(rec.auto)autoAdd();panel()},
+  bU:()=>{rec.c.pop();rec.accs.pop();recLine.setLatLngs(rec.c);save();panel()},
+  bF:finishPipe,
+  bX:b=>confirmTap(b,()=>{rec=null;render();panel()}),
+  bQ:()=>{placing=null;panel()},
+  bN:()=>pointSheet(),bL:()=>listSheet(),bE:()=>exportSheet(),bS:()=>settingsSheet()};
+$('#panel').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&ACT[b.id])ACT[b.id](b)});
+
+/* foi */
+const openSheet=h=>{$('#sheetBody').innerHTML=h;$('#sheet').hidden=false;$('#sheetBody').scrollTop=0};
+const closeSheet=()=>{$('#sheet').hidden=true;$('#sheetBody').innerHTML=''};
+$('#sheet').addEventListener('click',e=>{if(e.target.id==='sheet')closeSheet()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
+
+const fieldHtml=([k,lab,t,opts],v)=>{const val=esc(v);if(t==='sel')return `<label>${lab}<select name="${k}"><option value="">—</option>${opts.map(o=>`<option${o===v?' selected':''}>${esc(o)}</option>`).join('')}</select></label>`;if(t==='txt')return `<label>${lab}<textarea name="${k}" rows="2">${val}</textarea></label>`;return `<label>${lab}<input name="${k}" ${t==='num'?'type="number" inputmode="decimal" step="any"':'type="text"'} value="${val}"></label>`};
+
+const featForm=(f,isNew,onDone)=>{const pipe=f.type==='pipe',F=pipe?PIPE_F:NODE_F;
+  const info=(pipe?`${f.c.length} vârfuri · ${fmtLen(len(f.c))}`:`${f.c[0].toFixed(6)}, ${f.c[1].toFixed(6)}`)+(f.acc!=null?` · precizie medie ±${f.acc.toFixed(1)} m`:' · poziție din hartă')+(f.n?` · ${f.n} poziții mediate`:'');
+  openSheet(`<h2>${isNew?(pipe?'Conductă nouă':'Punct nou'):(pipe?'Conductă':KINDS[f.k][0])}</h2><p class="hint">${info}</p><form id="ff">${pipe?'':`<label>Tip punct<select name="__k">${Object.entries(KINDS).map(([k,[n]])=>`<option value="${k}"${k===f.k?' selected':''}>${n}</option>`).join('')}</select></label>`}${F.map(x=>fieldHtml(x,f.p[x[0]])).join('')}
+  <div class="row"><button class="pri" type="submit">Salvează</button><button type="button" id="fc">${isNew&&pipe?'Înapoi la trasare':'Anulează'}</button></div>${isNew?'':'<div class="row"><button type="button" id="fz">Arată pe hartă</button><button type="button" class="danger" id="fd">Șterge</button></div>'}</form>`);
+  const fm=$('#ff');
+  fm.onsubmit=e=>{e.preventDefault();const fd=new FormData(fm),p={};for(const[k,,t]of F){const v=String(fd.get(k)??'').trim();p[k]=v===''?null:t==='num'?(isNaN(+v.replace(',','.'))?null:+v.replace(',','.')):v}
+    if(!pipe){f.k=fd.get('__k');S.last.kind=f.k}else S.last.pipe={tip:p.tip,material:p.material,dn:p.dn};
+    f.p=p;if(isNew)S.feats.push(f);closeSheet();render();panel();onDone&&onDone();toast('Salvat')};
+  $('#fc').onclick=closeSheet;
+  if(!isNew){$('#fz').onclick=()=>{closeSheet();zoomTo(f)};$('#fd').onclick=e=>confirmTap(e.target,()=>{S.feats=S.feats.filter(x=>x.id!==f.id);closeSheet();render();panel();toast('Șters')})}};
+const editForm=id=>{const f=S.feats.find(x=>x.id===id);if(f)featForm(f,false)};
+
+const pointSheet=()=>{let kind=KINDS[S.last.kind]?S.last.kind:'vana';keepAwake();
+  openSheet(`<h2>Punct nou</h2><div class="kinds">${Object.entries(KINDS).map(([k,[n,c]])=>`<button type="button" data-k="${k}" class="${k===kind?'sel':''}"><i style="background:${c}"></i>${n}</button>`).join('')}</div>
+  <p class="hint">Stai deasupra elementului. Fac media pozițiilor GPS timp de ${S.set.avgSec} s.</p><div class="prog"><i id="pg"></i></div><p class="hint" id="pgt">&nbsp;</p>
+  <div class="row"><button class="pri big" id="bM">Măsoară poziția</button>${S.set.tap?'<button id="bT">Aleg pe hartă</button>':''}<button id="bC">Închide</button></div>`);
+  const body=$('#sheetBody');
+  body.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{kind=b.dataset.k;S.last.kind=kind;body.querySelectorAll('[data-k]').forEach(x=>x.classList.toggle('sel',x===b))});
+  $('#bC').onclick=closeSheet;
+  if($('#bT'))$('#bT').onclick=()=>{placing=kind;closeSheet();panel()};
+  $('#bM').onclick=e=>{const b=e.target;b.disabled=true;b.textContent='Măsor…';
+    average(S.set.avgSec,(p,n)=>{const pg=$('#pg'),pt=$('#pgt');if(pg)pg.style.width=p*100+'%';if(pt)pt.textContent=n+' poziții valide'})
+    .then(r=>{const s=snap(r.c);if(s.s)toast('Lipit de un element existent');featForm({id:uid(),type:'node',k:kind,c:s.c,p:{},acc:r.acc,n:r.n,t:now()},true)})
+    .catch(err=>{toast(err.message);if(b.isConnected){b.disabled=false;b.textContent='Măsoară din nou'}})}};
+
+const listSheet=()=>{const tot={},cnt={};
+  S.feats.forEach(f=>{if(f.type==='pipe'){const k=f.p.tip||'nespecificat';tot[k]=(tot[k]||0)+len(f.c)}else cnt[f.k]=(cnt[f.k]||0)+1});
+  const sum=[...Object.entries(tot).map(([k,v])=>`${esc(k)}: <b>${fmtLen(v)}</b>`),...Object.entries(cnt).map(([k,v])=>`${(KINDS[k]||KINDS.altul)[0]}: <b>${v}</b>`)].join(' · ');
+  const items=[...S.feats].reverse().map(f=>{const pipe=f.type==='pipe',col=pipe?(PIPE_TYPES[f.p.tip]||'#1f8fff'):(KINDS[f.k]||KINDS.altul)[1];
+    const title=pipe?['Conductă',f.p.tip,f.p.material,f.p.dn?'DN'+f.p.dn:''].filter(Boolean).map(esc).join(' '):esc((KINDS[f.k]||KINDS.altul)[0]+(f.p.cod?' '+f.p.cod:''));
+    const sub=[pipe?fmtLen(len(f.c)):'',new Date(f.t).toLocaleString('ro-RO'),f.p.obs].filter(Boolean).map(esc).join(' · ');
+    return `<li><span class="sw" style="background:${col}"></span><div>${title}<small>${sub}</small></div><button data-e="${esc(f.id)}">Editează</button></li>`}).join('');
+  openSheet(`<h2>Elemente trasate</h2><p class="hint">${sum||'Nimic trasat încă. Începe cu „Conductă nouă” sau „Punct nou”.'}</p><ul class="list">${items}</ul><div class="row"><button id="lz" ${S.feats.length?'':'disabled'}>Arată tot pe hartă</button><button id="lc">Închide</button></div>`);
+  $('#sheetBody').querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>editForm(b.dataset.e));
+  $('#lz').onclick=()=>{closeSheet();fitAll()};$('#lc').onclick=closeSheet};
+
+const settingsSheet=()=>{const s=S.set;
+  openSheet(`<h2>Setări</h2><form id="sf">
+  <label>Precizie GPS acceptată (m)<input name="maxAcc" type="number" inputmode="decimal" step="any" min="1" value="${s.maxAcc}"></label>
+  <label>Durată mediere pentru puncte (s, 0 = imediat)<input name="avgSec" type="number" inputmode="numeric" min="0" value="${s.avgSec}"></label>
+  <label>Distanță vârfuri automate (m)<input name="autoDist" type="number" inputmode="decimal" step="any" min="1" value="${s.autoDist}"></label>
+  <label>Lipire de elemente existente sub (m, 0 = oprit)<input name="snap" type="number" inputmode="decimal" step="any" min="0" value="${s.snap}"></label>
+  <label class="chk"><input name="tap" type="checkbox" ${s.tap?'checked':''}>Permite adăugarea prin atingerea hărții (când GPS-ul e slab)</label>
+  <div class="row"><button class="pri" type="submit">Salvează</button><button type="button" id="sc">Anulează</button></div></form>`);
+  $('#sc').onclick=closeSheet;
+  $('#sf').onsubmit=e=>{e.preventDefault();const fd=new FormData(e.target),n=(k,min,def)=>{const v=+String(fd.get(k)).replace(',','.');return isNaN(v)||v<min?def:v};
+    Object.assign(S.set,{maxAcc:n('maxAcc',1,10),avgSec:Math.round(n('avgSec',0,5)),autoDist:n('autoDist',1,5),snap:n('snap',0,2),tap:fd.get('tap')==='on'});save();closeSheet();panel();toast('Setări salvate')}};
+
+/* export / import */
+const toGJ=()=>{const r=v=>Math.round(v*1e7)/1e7,r1=v=>v==null?null:Math.round(v*10)/10,pipes=[],nodes=[];
+  for(const f of S.feats){if(f.type==='pipe')pipes.push({type:'Feature',properties:{id:f.id,...f.p,lung_m:r1(len(f.c)),acc_m:r1(f.acc),data:f.t},geometry:{type:'LineString',coordinates:f.c.map(c=>[r(c[1]),r(c[0])])}});
+    else nodes.push({type:'Feature',properties:{id:f.id,tip_punct:f.k,denumire:(KINDS[f.k]||KINDS.altul)[0],...f.p,acc_m:r1(f.acc),n_fix:f.n||0,data:f.t},geometry:{type:'Point',coordinates:[r(f.c[1]),r(f.c[0])]}})}
+  return{pipes:{type:'FeatureCollection',name:'conducte',features:pipes},nodes:{type:'FeatureCollection',name:'puncte',features:nodes}}};
+const exportFiles=async share=>{const{pipes,nodes}=toGJ(),d=new Date().toISOString().slice(0,10),parts=[];
+  if(pipes.features.length)parts.push([`conducte_${d}.geojson`,JSON.stringify(pipes)]);
+  if(nodes.features.length)parts.push([`puncte_${d}.geojson`,JSON.stringify(nodes)]);
+  if(!parts.length)return toast('Nu ai nimic de exportat');
+  if(share){const files=parts.map(([n,t])=>new File([t],n,{type:'text/plain'}));
+    if(navigator.canShare&&navigator.canShare({files})){try{await navigator.share({files,title:'Rețea apă'});return}catch(e){if(e.name==='AbortError')return}}
+    toast('Telefonul nu permite trimiterea directă. Descarc fișierele.')}
+  for(const[n,t]of parts){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'application/geo+json'}));a.download=n;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}};
+const exportSheet=()=>{const np=S.feats.filter(f=>f.type==='pipe'),nn=S.feats.length-np.length;
+  openSheet(`<h2>Export pentru QGIS</h2><p class="hint"><b>${np.length}</b> conducte (${fmtLen(np.reduce((s,f)=>s+len(f.c),0))}) · <b>${nn}</b> puncte. Datele stau doar pe acest telefon până le exporți.</p>
+  <div class="row"><button class="pri big" id="xs">Trimite fișierele</button><button class="big" id="xd">Descarcă</button></div>
+  <h3>În QGIS</h3><ol class="hint"><li>Trage fișierele <b>.geojson</b> în fereastra QGIS (sau Strat → Adaugă strat → Adaugă strat vectorial).</li><li>Sunt în WGS 84 (EPSG:4326). Pentru Stereo 70: clic dreapta pe strat → Export → Salvează entitățile ca… → SRC EPSG:3844.</li><li>Ca să continui pe teren, importă fișierele înapoi aici.</li></ol>
+  <div class="row"><button id="xi">Importă GeoJSON</button><button class="danger" id="xx">Șterge tot</button><button id="xc">Închide</button></div>`);
+  $('#xs').onclick=()=>exportFiles(true);$('#xd').onclick=()=>exportFiles(false);$('#xi').onclick=()=>$('#imp').click();$('#xc').onclick=closeSheet;
+  $('#xx').onclick=e=>confirmTap(e.target,()=>{S.feats=[];rec=null;render();panel();closeSheet();toast('Totul a fost șters')})};
+$('#imp').onchange=async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;
+  try{const gj=JSON.parse(await file.text());let n=0;
+    for(const ft of gj.features||[]){const g=ft.geometry,p={...(ft.properties||{})};if(!g)continue;
+      const id=p.id&&!S.feats.some(f=>f.id===String(p.id))?String(p.id):uid(),meta={acc:typeof p.acc_m==='number'?p.acc_m:null,t:p.data||now()};
+      const k=KINDS[p.tip_punct]?p.tip_punct:'altul',nf=p.n_fix||0;['id','acc_m','data','lung_m','n_fix','denumire','tip_punct'].forEach(x=>delete p[x]);
+      if(g.type==='LineString'&&g.coordinates.length>1){S.feats.push({id,type:'pipe',c:g.coordinates.map(c=>[c[1],c[0]]),p,...meta});n++}
+      else if(g.type==='Point'){S.feats.push({id,type:'node',k,c:[g.coordinates[1],g.coordinates[0]],p,n:nf,...meta});n++}}
+    render();panel();closeSheet();fitAll();toast(n+' elemente importate')}
+  catch(err){toast('Fișierul nu e un GeoJSON valid')}};
+
+render();panel();
+if(rec){keepAwake();toast('Am recuperat conducta neterminată')}
+}
+</script>
+</body>
+</html>
